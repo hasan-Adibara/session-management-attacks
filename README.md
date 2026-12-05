@@ -18,7 +18,9 @@ Session fixation requires demonstrating the full chain: obtain a pre-authenticat
 
 Entropy estimation from sampled tokens: collect 50-100 tokens from your own accounts, check for timestamps, sequential components, or reduced random pools - a token with 32 hex characters but only 16 random is a different finding than it appears. Structure inspection: JWTs-as-sessions get their own checks (no server-side revocation list means expiry is the only invalidation; a 7-day JWT with no refresh-revocation is a persistence primitive), and nested opaque tokens sometimes decode to reveal internal user IDs or tenant IDs that reshape your IDOR hunting. Cookie attributes, verified per-cookie in DevTools at each transition: Secure (and whether HTTP downgrades still see the token), HttpOnly (and which tokens lack it - frequently the 'remember me' or CSRF cookie), SameSite (and the Domain scope that makes sibling-subdomain attacks possible), and the `__Host-` / `__Secure-` prefixes (whether the prefix is honored and whether the actual attributes match what the prefix promises). Subdomain-scoped session cookies on shared estates are a recurring telecom and enterprise finding: any compromised or injectable sibling subdomain becomes a session-stealing position.
 
-## OAuth and SSO session linkage
+## OAuth and
+
+SSO session linkage
 
 The IdP-SP logout gap is the highest-value case in this section: logging out at the SP without terminating the IdP session means the next 'login' silently re-authenticates - a shared workstation scenario with real impact, demonstrated by logging out, returning to the login page, and observing the no-credential re-authentication. Also: SP sessions that outlive IdP token validity, back-channel token revocation never implemented (the IdP thinks the session ended; the SP keeps honoring its own), and multi-application SSO estates where logging out of app A leaves apps B through D alive. On large estates, map the SSO session lifetime against the shortest application session and report the mismatch - the security policy says fifteen minutes; the SSO cookie says twelve hours, and the twelve hours wins everywhere.
 
