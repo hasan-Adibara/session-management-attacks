@@ -77,6 +77,43 @@ A story that repeats: a SaaS client told me their sessions were safe because "th
 
 **A session is a suspended authentication decision, and every mechanism question -- logout, rotation, revocation -- is really one question: when does the application reconsider?**
 
+## The dialectic: the strongest defense is phishing-resistant binding plus server-side session authority -- and shared infrastructure keeps undoing it
+
+The technical answer to every attack in this file is binding the session to the client (device-bound tokens, WebAuthn-originated sessions) and keeping authority server-side (revocable, per-request validated, short-lived refresh). What undoes it is shared infrastructure: the SSO that serves five applications but can only express one session policy; the load balancer that pins sticky sessions so revocation lags; the partner integration that requires a legacy cookie contract. Every one of these is a decision made for operational convenience that quietly re-widens the perimeter this file measured. The attacker does not need to defeat the strong design; they need to find the application still on the shared legacy contract, which is why the review of session management is really a review of the exception list. Can the exceptions be governed? Yes, the same way any debt is: an inventory with expiry dates, enforced by someone outside the owning team. The dialectic's uncomfortable residue: perfect binding is achievable and rarely achieved, and the gap between policy and deployment is exactly the refresh-token theft window this file's trace walks through. 
+
+## End-to-end trace: one stolen refresh token from theft to detection failure
+
+Follow the token and every control that should have stopped it. (1) Theft -- an infostealer on the user's endpoint lifts the refresh token from a mis-stored cookie; HttpOnly would not have saved a token the malware's browser context holds, which is why endpoint and token design must both be discussed, not either. (2) First use -- the attacker's client presents the refresh token from a different AS, different UA, different geography; the server's reuse-rotation logic should flag the divergence, and here it does: the token rotates, the attacker gets a fresh pair, and the user's next legitimate refresh fails with an mismatch that nobody surfaces as an alert -- rotation without telemetry is detection theater. (3) Persistence -- the attacker now holds a live session pair; the session is not device-bound, so the platform has no ground truth distinguishing thief from owner. Seven steps, and the failure was never cryptography; it was an unwatched signal and an unbound token.
+
+## Actor tiers on the same weakness
+
+A commodity infostealer operator harvests thousands of session cookies at scale and sells working ones by the lot; their volume is their signature, and fresh-token telemetry catches the resale wave. A targeted adversary steals one token for one named person and moves slowly inside the legitimate session's behavioral envelope; only divergent-context checks and per-action authorization meet them, because nothing about their traffic is anomalous except where it comes from. A patient intrusion set does not steal the token at all -- they enroll their own OAuth grant or MFA device while the user watches an approval fatigue prompt, converting session theft into consent theft, which survives token rotation entirely. 
+
+## Detection artifact: refresh-token reuse from divergent contexts
+
+```text
+# detection_rule: refresh-token divergent-context alert
+# intent: catch token theft at its first refresh, not its last action
+DATA:      refresh endpoint logs: token family ID, client AS/UA/IP, geo,
+           result (rotated/denied)
+MODEL-A:   successful refresh with new client fingerprint and new geo
+           within one rotation window of a prior successful refresh
+           -> P2 (rotate-on-theft working; page for containment)
+MODEL-B:   denied refresh followed by successful refresh from another
+           context -> P1 (reuse attempt then success; active theft)
+MODEL-C:   token family with >N active grants/sessions across contexts
+           -> P3 (session sprawl; enforce session limit)
+SUPPRESS:  documented corporate egress ranges; mobile carrier IP churn
+TUNE:      monthly against helpdesk "logged me out" tickets, which are
+           the user-visible face of MODEL-A
+```
+
+MODEL-B is the crown signal: a denied reuse followed by a success elsewhere means the attacker lost a race somewhere else and won this one.
+
+## What I would hunt next
+
+Two threads. First: rotation-failure telemetry as a standard -- every framework implements rotation; almost none alert on its failure mode, and a survey of major frameworks' default behavior would produce a patch list for the industry's quietest ATO enabler. Both are measurement projects wearing security costumes, which is the shape most of this file's findings take.
+
 ---
 
 **Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
